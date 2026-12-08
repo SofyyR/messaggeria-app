@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c0812">
+<meta name="robots" content="noindex">
+<title>Eros staff</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.stabs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #12050b; position: sticky; top: 0; z-index: 10; }
+.stabs button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); background: transparent; font-weight: 600; font-size: 14px; }
+.stabs button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.adm { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); padding: 16px; }
+#reader { width: 100%; max-width: 360px; margin: 0 auto; border-radius: 12px; overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="view"><div class="spinner"></div></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const S = { st: null, view: null, sig: "", lookup: null, scanner: null, confirm: null, tables: 30, perseDrink: "" };
+const VIEWS = { bar: "Bar", camerieri: "Camerieri", schermo: "Maxischermo", admin: "Admin", qr: "QR tavoli" };
+const allowed = r => r === "admin" ? ["admin", "bar", "camerieri", "schermo", "qr"] : [r];
+const KIND = { offerto: "offerto", slot: "slot extra", pagato: "pagato 5 €", per_se: "per sé" };
+
+async function load(force) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { S.view = "login"; return render(); }
+  let st;
+  try { st = await rpc("staff_state"); }
+  catch (e) { if (/staff/i.test(e.message)) { S.view = "noaccess"; return render(); } if (/accedi/i.test(e.message)) { S.view = "login"; return render(); } toast(e.message, true); return; }
+  syncNow(st.now); S.st = st;
+  if (!S.view || S.view === "login" || S.view === "noaccess" || !allowed(st.role).includes(S.view)) S.view = allowed(st.role)[0];
+  if (st.settings) S.tables = st.settings.tables_count;
+  if (S.scanner) return;              // la fotocamera è aperta: non ridisegnare
+  const sig = JSON.stringify({ ...st, now: 0 }) + S.view;
+  if (sig !== S.sig || force) { S.sig = sig; render(); }
+}
+setInterval(() => { if (!document.hidden && S.view && !["login", "noaccess", "qr"].includes(S.view)) load(); }, 3000);
+
+function tabsHtml() {
+  const v = allowed(S.st.role);
+  return v.length < 2 ? "" : `<nav class="stabs noprint">${v.map(k => `<button data-view="${k}" aria-pressed="${S.view === k}">${VIEWS[k]}</button>`).join("")}<button data-act="logout">Esci</button></nav>`;
+}
+function serataLine() {
+  const s = S.st.serata; if (!s) return "Nessuna serata aperta";
+  const ph = { prima: "non ancora iniziata", gioco: "gioco aperto", chiuso: "gioco chiuso", fine: "conclusa" }[s.phase];
+  return `${esc(s.label)} · ${ph}`;
+}
+function head(title, sub) {
+  return `<div class="head"><div class="logo"><div class="logo-mark" style="font-size:32px">${title}</div><small>${sub}</small></div>${S.st.role !== "admin" ? `<button class="btn ghost small" data-act="logout">Esci</button>` : ""}</div>`;
+}
+
+function vLogin() {
+  return `<div class="app"><div class="head"><div class="logo"><div class="logo-mark">Staff</div><small>Accesso riservato a bar, camerieri, maxischermo e admin</small></div></div>
+  <form class="sec stack" id="loginf"><div class="card stack">
+    <div><label for="l-mail">Email</label><input id="l-mail" type="email" autocomplete="username" required></div>
+    <div><label for="l-pw">Password</label><input id="l-pw" type="password" autocomplete="current-password" required></div>
+    <button class="btn full" type="submit">Accedi</button></div></form></div>`;
+}
+function vBar() {
+  const st = S.st, q = st.queue || [], bt = st.bottles_to_serve || [], L = S.lookup;
+  return `${head("Bar", `${q.length} drink in coda · ${serataLine()}`)}<div class="sec stack">
+    ${q.map(o => `<div class="card order"><div class="tbl">${o.table}<small>tavolo</small></div><div><b style="font-size:18px">${esc(o.drink)}</b>
+      <div class="small muted">${o.kind === "per_se" ? "Drink per sé di " + esc(o.for) : esc(o.from) + " → " + esc(o.for)}</div><span class="pill ${o.kind === "pagato" ? "gold" : o.kind === "per_se" ? "rose" : ""}" style="margin-top:6px">${KIND[o.kind]}</span></div>
+      ${o.status === "coda" ? `<button class="btn ghost" data-order="${o.id}" data-to="preparazione">Prendi</button>` : `<button class="btn ok" data-order="${o.id}" data-to="pronto">Pronto</button>`}</div>`).join("") || `<p class="empty">Nessun drink in coda.</p>`}
+    ${bt.map(b => `<div class="card gold order"><div class="tbl">${b.table}<small>tavolo</small></div><div><b style="font-size:18px">${esc(b.bottle)}</b>
+      <div class="small muted">Di ${esc(b.from)} · invito accettato da ${esc(b.guest)} · da pagare in cassa ${euro(b.price_cents || 0)}</div><span class="pill gold" style="margin-top:6px">bottiglia</span></div>
+      <button class="btn ok" data-served="${b.id}">Pagata, servi</button></div>`).join("")}
+    <h3 style="margin-top:12px">Ritiri al bancone</h3>
+    <div class="card stack"><form class="row" id="codef"><input id="code" placeholder="Codice del buono (es. K7P2QX)" autocomplete="off" style="text-transform:uppercase"><button class="btn">Cerca</button></form>
+      <button class="btn ghost full" data-act="scan">${S.scanner ? "Chiudi fotocamera" : "Scansiona il QR"}</button><div id="reader"></div></div>
+    ${L ? `<div class="card gold stack"><div class="row"><div class="grow"><b style="font-size:19px">${esc(L.name)}</b><div class="small muted">Tavolo ${L.table} · codice ${esc(L.code)}</div></div><button class="btn ghost small" data-act="clearlookup">Chiudi</button></div>
+      ${L.buoni.per_se ? `<div class="stack"><b>Drink per sé disponibile</b><select id="pdrink" aria-label="Drink scelto">${(S.st.drink_list || []).map(d => `<option>${esc(d)}</option>`).join("")}</select><button class="btn ok full" data-redeem="per_se">Consegna drink per sé</button></div>` : ""}
+      ${L.buoni.slots > 0 ? `<div class="stack"><b>${L.buoni.slots} slot extra da ritirare</b><button class="btn ok full" data-redeem="slot">Consegna 1 drink (slot extra)</button></div>` : ""}
+      ${!L.buoni.per_se && !L.buoni.slots ? `<p class="muted" style="margin:0">Nessun buono disponibile adesso.</p>` : ""}</div>` : ""}
+  </div>`;
+}
+function vCamerieri() {
+  const st = S.st, r = st.ready || [];
+  return `${head("Camerieri", `${r.length} drink da portare · ${serataLine()}`)}<div class="sec stack">
+    ${(st.bottle_notes || []).map(n => `<div class="card gold row"><div class="grow"><b>Bottiglia condivisa: ${esc(n.bottle)}</b><div class="small">Servire al tavolo ${n.table}: si unisce ${esc(n.guest)}${n.guest_table ? " dal tavolo " + n.guest_table : ""}. Portare bicchieri.</div></div><button class="btn ok" data-done="${n.id}">Fatto</button></div>`).join("")}
+    ${(st.gadgets || []).map(g => `<div class="card gold row"><div class="grow"><b>${esc(g.gadget)}</b><div class="small">${esc(g.name)} · tavolo ${g.table}</div></div><button class="btn ok" data-gadget="${g.id}">Consegnato</button></div>`).join("")}
+    ${r.map(o => `<div class="card order"><div class="tbl">${o.table}<small>tavolo</small></div><div><b style="font-size:18px">${esc(o.drink)}</b><div class="small muted">Per ${esc(o.for)}${o.kind === "per_se" ? " · il suo drink incluso" : " · glielo offre " + esc(o.from)}</div></div><button class="btn ok" data-order="${o.id}" data-to="consegnato">Consegnato</button></div>`).join("") || `<p class="empty">Niente da portare. Il bar segna i drink come pronti.</p>`}
+  </div>`;
+}
+function vSchermo() {
+  const st = S.st, s = st.serata, ph = s?.phase;
+  const lastHalf = ph === "gioco" && nowMs() >= new Date(s.last_send_at).getTime() - 31 * 60000;
+  return `<div class="screen">
+    <div class="stack" style="gap:18px">
+      <div class="row wrap" style="align-items:flex-end"><div class="logo-mark grow">${esc(st.app_name)}</div><span class="big" data-clock>${new Date(nowMs()).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" })}</span></div>
+      ${lastHalf ? `<div class="card" style="background:var(--rose);color:#2a0612;border:0"><b style="font-size:clamp(20px,2.4vw,30px)">Ultima mezz'ora per giocare!</b><div class="big" style="color:#2a0612" data-cd="${s.last_send_at}">${mmss(left(s.last_send_at))}</div></div>` : ""}
+      ${ph === "chiuso" || ph === "fine" ? `<div class="card"><h2 style="font-size:clamp(32px,4vw,56px)">Gioco terminato</h2><p class="muted" style="font-size:20px">Ora si balla. Ci vediamo giovedì prossimo!</p></div>` : ""}
+      ${ph === "prima" ? `<div class="card"><h2 style="font-size:clamp(32px,4vw,56px)">Il gioco inizia alle ${hhmm(s.starts_at)}</h2><p class="muted" style="font-size:20px">Inquadra il QR sul tuo tavolo e crea il tuo profilo.</p></div>` : ""}
+      <div class="feed">${(st.feed || []).map(f => `<div>${feedHtml(f)}</div>`).join("")}</div>
+    </div>
+    <div class="stack">
+      ${(st.photos || []).length ? `<div class="photos">${st.photos.slice(0, 4).map(p => `<div class="ph"><img src="${photoUrl(p.path)}" alt="Foto di ${esc(p.by)}"><span>${esc(p.by)}</span></div>`).join("")}</div>` : `<div class="card empty" style="font-size:20px">Le vostre foto appaiono qui: mandatele dall'app!</div>`}
+      ${ph === "gioco" || ph === "prima" ? `<div class="card"><b style="font-size:22px">Gioca anche tu</b><p class="muted" style="margin:4px 0 0;font-size:18px">Inquadra il QR sul tuo tavolo, registrati e scopri chi è compatibile con te.</p></div>` : ""}
+    </div></div>`;
+}
+function vAdmin() {
+  const st = S.st, k = st.stats || {}, s = st.serata, c = S.confirm;
+  const confirmBox = (id, text, btn) => c === id ? `<div class="card gold stack"><b>${text}</b><div class="row"><button class="btn ghost grow" data-act="noconfirm">Annulla</button><button class="btn gold grow" data-act="${id}">${btn}</button></div></div>` : "";
+  return `${head("Admin", serataLine())}<div class="adm">
+    <div class="card stack"><h3>Serata</h3>
+      ${s ? `<div class="kv"><span>Inizio gioco</span><b>${hhmm(s.starts_at)}</b></div><div class="kv"><span>Ultimo drink inviabile</span><b>${hhmm(new Date(new Date(s.last_send_at).getTime() - 60000).toISOString())}</b></div><div class="kv"><span>Chiusura</span><b>${hhmm(s.closes_at)}</b></div>` : `<p class="muted" style="margin:0">Nessuna serata aperta.</p>`}
+      <button class="btn full" data-confirm="openstd">Apri la serata di stasera (22:00 – 02:00)</button>
+      ${confirmBox("openstd", "Aprire la serata di stasera? Quella in corso viene chiusa.", "Apri")}
+      <div class="row"><input id="pmin" type="number" min="5" value="60" aria-label="Minuti di gioco" style="width:90px"><button class="btn ghost grow" data-confirm="openprova">Serata di prova da adesso</button></div>
+      ${confirmBox("openprova", "Aprire una serata di prova da adesso? Quella in corso viene chiusa.", "Apri prova")}
+      <p class="small muted" style="margin:0">La prova serve per testare con gli amici: il gioco dura i minuti indicati, poi un'ora di "dopo" per i buoni.</p></div>
+    <div class="card"><h3>Statistiche</h3>${[["Partecipanti", k.partecipanti], ["Drink accettati", k.drink_accettati], ["Drink rifiutati o scaduti", k.drink_rifiutati], ["Drink pagati 5 €", k.drink_pagati],
+      ["Drink per sé al tavolo", k.per_se_tavolo], ["Drink per sé al bancone", k.per_se_bancone], ["Slot extra venduti", k.slot_venduti], ["Incasso in app", euro(k.incasso_cents || 0)],
+      ["Buoni ritirati", k.buoni_ritirati], ["Bottiglie servite", k.bottiglie_servite]].map(([a, b]) => `<div class="kv"><span>${a}</span><b>${b ?? 0}</b></div>`).join("")}</div>
+    <div class="card stack"><h3>Foto in onda</h3>${(st.all_photos || []).map(p => `<div class="row"><div class="ph" style="width:64px;flex:none"><img src="${photoUrl(p.path)}" alt="" loading="lazy"></div><div class="grow small">${esc(p.by)}${p.hidden ? " · rimossa" : ""}${p.blocked ? " · bloccato" : ""}</div>
+      <button class="btn ghost small" data-hide="${p.id}" ${p.hidden ? "disabled" : ""}>Rimuovi</button><button class="btn ghost small" data-blockph="${p.user_id}" ${p.blocked ? "disabled" : ""}>Blocca</button></div>`).join("") || `<p class="small muted" style="margin:0">Nessuna foto.</p>`}</div>
+    <div class="card stack"><h3>Drink list</h3><p class="small muted" style="margin:0">Tocca per disattivare un drink finito.</p><div class="chips">${(st.drinks || []).map(d => `<button class="chip" data-drink="${esc(d.name)}" data-on="${d.active}" aria-pressed="${d.active}">${esc(d.name)}</button>`).join("")}</div></div>
+    <div class="card stack"><h3>Bottiglie</h3><div class="chips">${(st.bottles || []).map(d => `<button class="chip" data-bottle="${esc(d.name)}" data-on="${d.active}" aria-pressed="${d.active}">${esc(d.name)}</button>`).join("")}</div></div>
+    <div class="card stack"><h3>Staff</h3><p class="small muted" style="margin:0">La persona si registra prima dall'app (o dalla pagina staff), poi qui le dai il ruolo.</p>
+      <form class="stack" id="rolef"><input id="r-mail" type="email" placeholder="Email" required><select id="r-role" aria-label="Ruolo"><option value="bar">Bar</option><option value="camerieri">Camerieri</option><option value="schermo">Maxischermo</option><option value="admin">Admin</option><option value="guest">Togli accesso staff</option></select><button class="btn">Assegna ruolo</button></form>
+      ${(st.staff || []).map(x => `<div class="kv"><span>${esc(x.email)}</span><b>${esc(x.role)}</b></div>`).join("")}</div>
+    <div class="card stack"><h3>Nome della serata</h3><form class="row" id="namef"><input id="appname" value="${esc(st.app_name)}" maxlength="30" aria-label="Nome"><button class="btn">Salva</button></form></div>
+    <div class="card stack"><h3>Segnalazioni</h3>${(st.reports || []).map(r => `<div class="kv"><span>${esc(r.from)} ha segnalato ${esc(r.about)}</span><b>${hhmm(r.at)}</b></div>`).join("") || `<p class="small muted" style="margin:0">Nessuna segnalazione.</p>`}</div>
+  </div>`;
+}
+function vQr() {
+  const base = location.origin + location.pathname.replace(/staff\.html$/, "");
+  const n = S.tables || 30;
+  return `<div class="sec stack noprint"><h2>QR dei tavoli</h2><p class="muted" style="margin:0">Ogni QR apre l'app già con il numero del tavolo. Stampa questa pagina e metti ogni QR sul suo tavolo.</p>
+    <div class="row"><label for="ntab" style="margin:0">Tavoli</label><input id="ntab" type="number" min="1" max="200" value="${n}" style="width:100px"><button class="btn ghost" data-act="ntab">Aggiorna</button><button class="btn" data-act="print">Stampa</button></div>
+    <p class="small muted" style="margin:0">Indirizzo: ${esc(base)}?t=…</p></div>
+    <div class="sec"><div class="qrgrid">${Array.from({ length: n }, (_, i) => i + 1).map(t => `<div class="qrcard">${qrSvg(base + "?t=" + t)}<b>Tavolo ${t}</b><div style="font-size:13px">Inquadra, registrati e gioca</div></div>`).join("")}</div></div>`;
+}
+function render() {
+  let html;
+  if (S.view === "login") html = vLogin();
+  else if (S.view === "noaccess") html = `<div class="app"><div class="sec stack"><div class="card stack"><h2>Account non abilitato</h2><p class="muted" style="margin:0">Questo account non ha un ruolo dello staff. Chiedi all'admin di assegnartelo.</p></div><button class="btn ghost full" data-act="logout">Esci</button></div></div>`;
+  else if (!S.st) html = `<div class="spinner"></div>`;
+  else html = tabsHtml() + (S.view === "schermo" ? vSchermo() : `<div class="app ${S.view === "admin" || S.view === "qr" ? "wide" : ""}">${({ bar: vBar, camerieri: vCamerieri, admin: vAdmin, qr: vQr })[S.view]()}</div>`);
+  const y = window.scrollY, key = S.view;
+  $("view").innerHTML = html;
+  if (S._key === key) window.scrollTo(0, y); else { S._key = key; window.scrollTo(0, 0); }
+}
+setInterval(() => {
+  document.querySelectorAll("[data-cd]").forEach(el => el.textContent = mmss(left(el.dataset.cd)));
+  document.querySelectorAll("[data-clock]").forEach(el => el.textContent = new Date(nowMs()).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }));
+}, 1000);
+
+async function lookup(code) {
+  const r = await act(() => rpc("staff_lookup", { p_code: code }));
+  if (r) { S.lookup = r; render(); }
+}
+async function toggleScan() {
+  if (S.scanner) { try { await S.scanner.stop(); } catch (e) {} S.scanner = null; return render(); }
+  if (!window.Html5Qrcode) return toast("Scanner non disponibile: scrivi il codice", true);
+  const sc = new Html5Qrcode("reader"); S.scanner = sc;
+  try {
+    await sc.start({ facingMode: "environment" }, { fps: 8, qrbox: 220 }, async txt => {
+      try { await sc.stop(); } catch (e) {}
+      S.scanner = null; await lookup(txt.trim());
+    });
+    const bt = document.querySelector('[data-act="scan"]'); if (bt) bt.textContent = "Chiudi fotocamera";
+  } catch (e) { S.scanner = null; toast("Fotocamera non disponibile: scrivi il codice", true); render(); }
+}
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.view) { if (S.scanner) await toggleScan(); S.view = d.view; S.confirm = null; return render(); }
+  if (d.order) { b.disabled = true; await act(() => rpc("staff_set_order", { p_id: +d.order, p_status: d.to })); return load(true); }
+  if (d.served) { b.disabled = true; await act(() => rpc("staff_bottle_served", { p_id: +d.served }), "Avvisati i camerieri"); return load(true); }
+  if (d.done) { b.disabled = true; await act(() => rpc("staff_bottle_done", { p_id: +d.done })); return load(true); }
+  if (d.gadget) { b.disabled = true; await act(() => rpc("staff_gadget_given", { p_id: d.gadget }), "Gadget segnato come consegnato"); return load(true); }
+  if (d.redeem) {
+    b.disabled = true;
+    const ok = await act(() => rpc("staff_redeem", { p_code: S.lookup.code, p_kind: d.redeem, p_drink: d.redeem === "per_se" ? $("pdrink")?.value : null }), "Buono ritirato");
+    if (ok) await lookup(S.lookup.code); return load(true);
+  }
+  if (d.hide) { await act(() => rpc("admin_hide_photo", { p_id: +d.hide }), "Foto rimossa dal maxischermo"); return load(true); }
+  if (d.blockph) { await act(() => rpc("admin_block_photos", { p_user: d.blockph }), "Questa persona non può più inviare foto"); return load(true); }
+  if (d.drink) { await act(() => rpc("admin_set_drink", { p_name: d.drink, p_active: d.on !== "true" })); return load(true); }
+  if (d.bottle) { await act(() => rpc("admin_set_bottle", { p_name: d.bottle, p_active: d.on !== "true" })); return load(true); }
+  if (d.confirm) { S.confirm = d.confirm; return render(); }
+  const a = d.act;
+  if (a === "noconfirm") { S.confirm = null; return render(); }
+  if (a === "openstd") { S.confirm = null; await act(() => rpc("admin_open_serata", { p_mode: "standard", p_minutes: null }), "Serata di stasera aperta"); return load(true); }
+  if (a === "openprova") { const m = parseInt($("pmin").value, 10) || 60; S.confirm = null; await act(() => rpc("admin_open_serata", { p_mode: "prova", p_minutes: m }), "Serata di prova aperta"); return load(true); }
+  if (a === "logout") { if (S.scanner) await toggleScan(); await sb.auth.signOut(); S.st = null; S.view = "login"; return render(); }
+  if (a === "scan") return toggleScan();
+  if (a === "clearlookup") { S.lookup = null; return render(); }
+  if (a === "ntab") { S.tables = Math.max(1, Math.min(200, parseInt($("ntab").value, 10) || 30)); return render(); }
+  if (a === "print") return window.print();
+});
+document.addEventListener("submit", async e => {
+  e.preventDefault(); const f = e.target;
+  if (f.id === "loginf") {
+    const { error } = await sb.auth.signInWithPassword({ email: $("l-mail").value.trim(), password: $("l-pw").value });
+    if (error) return toast(/Invalid login/i.test(error.message) ? "Email o password sbagliate" : error.message, true);
+    S.view = null; return load(true);
+  }
+  if (f.id === "codef") { const c = $("code").value.trim(); if (c) lookup(c); return; }
+  if (f.id === "rolef") { if (await act(() => rpc("admin_set_role", { p_email: $("r-mail").value, p_role: $("r-role").value }), "Ruolo assegnato")) load(true); return; }
+  if (f.id === "namef") { if (await act(() => rpc("admin_set_app_name", { p_name: $("appname").value }), "Nome salvato")) load(true); return; }
+});
+load(true);
+}
+</script>
+</body>
+</html>

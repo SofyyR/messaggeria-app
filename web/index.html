@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c0812">
+<title>Eros</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="banner"></div>
+<main id="view"><div class="spinner"></div></main>
+<nav class="tabs hidden" id="tabs"><div id="tabrow"></div></nav>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div id="sheet"></div>
+<input type="file" id="photoIn" accept="image/*" class="hidden">
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const TRAITS = ["alto","bassa statura","moro","biondo","castano","simpatico","gentile","sportivo","creativo","ironico","romantico","timido","estroverso","amante dei viaggi","musica","cinema","libri","cucina"];
+const ICON = {
+  match: '<path d="M12 21s-7-4.4-9.3-9A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 9.3 6C19 16.6 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2"/>',
+  biglietti: '<path d="M6 3h9l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 10h7M9 14h7M9 18h4" stroke="currentColor" stroke-width="2"/>',
+  drink: '<path d="M5 4h14l-6 8v6h4v2H7v-2h4v-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  foto: '<rect x="3" y="7" width="18" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13.5" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 7l2-3h4l2 3" fill="none" stroke="currentColor" stroke-width="2"/>',
+  profilo: '<circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5" fill="none" stroke="currentColor" stroke-width="2"/>'
+};
+const G = { st: null, screen: "loading", tab: "match", sheet: null, authMode: "signup", sig: "", user: null, seenPay: new Set(), busy: false };
+const qp = new URLSearchParams(location.search);
+const qsTable = parseInt(qp.get("t"), 10);
+try { if (qsTable > 0) localStorage.setItem("eros_table", String(qsTable)); } catch (e) {}
+const savedTable = () => { try { return parseInt(localStorage.getItem("eros_table"), 10) || ""; } catch (e) { return qsTable || ""; } };
+const returnUrl = () => location.origin + location.pathname;
+
+/* ---------------- caricamento ---------------- */
+async function load(force) {
+  const { data: { session } } = await sb.auth.getSession();
+  G.user = session?.user || null;
+  if (!G.user) { G.screen = "auth"; return render(); }
+  let st;
+  try { st = await rpc("guest_state"); }
+  catch (e) { if (/accedi/i.test(e.message)) { await sb.auth.signOut(); G.screen = "auth"; return render(); } toast(e.message, true); return; }
+  syncNow(st.now);
+  G.st = st;
+  if ((G.screen === "profile" || G.screen === "newpw") && !force) return;   // non interrompere i moduli
+  G.screen = !st.profile.complete ? "profile" : !st.part ? "join" : "main";
+  const sig = JSON.stringify({ ...st, now: 0 }) + G.screen + G.tab + JSON.stringify(G.sheet);
+  if (sig !== G.sig || force) { G.sig = sig; render(); }
+  checkPayments();
+}
+setInterval(() => { if (!document.hidden && ["main", "join"].includes(G.screen)) load(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && G.screen !== "profile" && G.screen !== "auth") load(); });
+
+/* pagamenti: al ritorno da SumUp e per quelli rimasti in sospeso */
+let lastPayCheck = 0;
+async function verify(id, loud) {
+  try {
+    const r = await payCall({ action: "verify", payment_id: id });
+    if (r.status === "paid") { toast("Pagamento riuscito, grazie!"); return true; }
+    if (r.status === "failed" && loud) toast("Pagamento non riuscito", true);
+  } catch (e) { if (loud) toast(e.message, true); }
+  return false;
+}
+async function checkPayments() {
+  if (Date.now() - lastPayCheck < 15000 || !G.st?.pending_payments?.length) return;
+  lastPayCheck = Date.now();
+  let any = false;
+  for (const id of G.st.pending_payments) any = (await verify(id, false)) || any;
+  if (any) load(true);
+}
+async function handleReturn() {
+  const id = qp.get("paid"); if (!id) return;
+  history.replaceState(null, "", location.pathname);
+  toast("Verifico il pagamento…");
+  for (let i = 0; i < 8; i++) { if (await verify(id, i === 7)) break; await new Promise(r => setTimeout(r, 2500)); }
+  load(true);
+}
+
+/* ---------------- viste ---------------- */
+function phaseInfo() {
+  const s = G.st?.serata; if (!s) return { ph: "nessuna" };
+  const last = new Date(s.last_send_at).getTime();
+  return { ph: s.phase, lastHalf: s.phase === "gioco" && nowMs() >= last - 31 * 60000, s };
+}
+function bannerHtml() {
+  const { ph, lastHalf, s } = phaseInfo();
+  if (G.screen !== "main") return "";
+  if (ph === "prima") return `<div class="banner closed">Il gioco inizia alle ${hhmm(s.starts_at)}</div>`;
+  if (lastHalf) return `<div class="banner">Ultima mezz'ora per inviare e ricevere drink: <span data-cd="${s.last_send_at}">${mmss(left(s.last_send_at))}</span></div>`;
+  if (ph === "chiuso") return `<div class="banner closed">Gioco terminato: ora DJ set. Qui trovi i tuoi buoni.</div>`;
+  if (ph === "fine") return `<div class="banner closed">Il locale è chiuso. A giovedì prossimo!</div>`;
+  return "";
+}
+function head() {
+  const st = G.st, p = st.part, open = phaseInfo().ph === "gioco" || phaseInfo().ph === "prima";
+  return `<div class="head"><div class="logo"><div class="logo-mark">${esc(st.app_name)}</div><small>${p ? "Tavolo " + p.table : "Il giovedì dei tavoli"}</small></div>
+    ${p && open ? `<span class="pill gold">${p.per_se_used ? 0 : 1} per sé · ${p.ricevere_left} da ricevere</span>` : ""}</div>`;
+}
+
+function vAuth() {
+  const s = G.authMode === "signup";
+  return `<div class="head"><div class="logo"><div class="logo-mark">Eros</div><small>${savedTable() ? "Sei al tavolo " + savedTable() : "Il giovedì dei tavoli"}</small></div></div>
+  <form class="sec stack" id="authf">
+    <div class="row"><button type="button" class="btn ${s ? "" : "ghost"} grow" data-auth="signup">Registrati</button><button type="button" class="btn ${s ? "ghost" : ""} grow" data-auth="login">Accedi</button></div>
+    <div class="card stack">
+      <p class="small muted" style="margin:0">${s ? "Crea il tuo account: lo usi tutti i giovedì, ritrovi il profilo e accumuli presenze per i gadget." : "Bentornato/a! Accedi con email e password."}</p>
+      <div><label for="a-mail">Email</label><input id="a-mail" type="email" autocomplete="email" required></div>
+      <div><label for="a-pw">Password${s ? " (almeno 6 caratteri)" : ""}</label><input id="a-pw" type="password" minlength="6" autocomplete="${s ? "new-password" : "current-password"}" required></div>
+      <button class="btn full" type="submit">${s ? "Crea account" : "Accedi"}</button>
+      ${s ? "" : `<button type="button" class="link small" data-act="reset">Ho dimenticato la password</button>`}
+    </div></form>`;
+}
+function vProfile() {
+  const pr = G.st?.profile || {}, drinks = G.st?.drinks || [];
+  const chips = (key, sel) => TRAITS.map(t => `<button type="button" class="chip" data-chip="${key}" data-v="${esc(t)}" aria-pressed="${(sel || []).includes(t)}">${esc(t)}</button>`).join("");
+  const opt = (arr, v) => arr.map(x => `<option${x === v ? " selected" : ""}>${esc(x)}</option>`).join("");
+  return `<div class="head"><div class="logo"><div class="logo-mark">${esc(G.st?.app_name || "Eros")}</div><small>${pr.complete ? "Modifica il tuo profilo" : "Crea il tuo profilo"}</small></div></div>
+  <form class="sec stack" id="proff">
+    <div class="card stack"><h3>Chi sei</h3>
+      <div class="row"><div class="grow"><label for="p-name">Nome</label><input id="p-name" maxlength="30" value="${esc(pr.name)}" required></div>
+        <div style="width:90px"><label for="p-age">Età</label><input id="p-age" type="number" min="18" max="99" value="${esc(pr.age || "")}" required></div></div>
+      <div class="row"><div class="grow"><label for="p-sex">Sesso</label><select id="p-sex">${opt(["Donna","Uomo","Altro"], pr.sex)}</select></div>
+        <div class="grow"><label for="p-fav">Drink preferito</label><select id="p-fav">${opt(drinks, pr.fav_drink)}</select></div></div>
+      <div><label>Come ti descriveresti</label><div class="chips">${chips("me", pr.me_traits)}</div></div>
+      <div><label for="p-bio">Qualcosa su di te</label><textarea id="p-bio" maxlength="280">${esc(pr.bio)}</textarea></div></div>
+    <div class="card stack"><h3>Chi ti interessa</h3>
+      <div><label for="p-seek">Sono interessato/a a</label><select id="p-seek">${opt(["Uomini","Donne","Tutti"], pr.seek)}</select></div>
+      <div><label>Cosa ti piace in una persona</label><div class="chips">${chips("want", pr.want_traits)}</div></div></div>
+    <label class="check"><input type="checkbox" id="p-rules" ${pr.complete ? "checked" : ""} required><span>Ho 18 anni o più, ho letto e accetto il <a href="regolamento.html" target="_blank" rel="noopener">regolamento</a> e l'informativa privacy</span></label>
+    <button class="btn full" type="submit">${pr.complete ? "Salva" : "Continua"}</button>
+    ${pr.complete ? `<button type="button" class="btn ghost full" data-act="cancelprofile">Annulla</button>` : ""}
+  </form>`;
+}
+function vJoin() {
+  const st = G.st, ph = phaseInfo().ph;
+  if (ph === "nessuna" || ph === "chiuso" || ph === "fine")
+    return `${head()}<div class="sec stack"><div class="card stack"><h2>${ph === "nessuna" ? "Nessuna serata in corso" : "Il gioco è chiuso"}</h2>
+      <p class="muted" style="margin:0">${ph === "nessuna" ? "Il gioco apre il giovedì sera. Ci vediamo al tavolo!" : "Dopo le 00:30 non si entra più nel gioco. Alla cassa ricevi un ticket per il tuo drink."}</p></div>
+      <button class="btn ghost full" data-act="logout">Esci</button></div>`;
+  return `${head()}<form class="sec stack" id="joinf"><div class="card stack"><h2>Entra nel gioco</h2>
+    <p class="muted" style="margin:0">Controlla il numero del tuo tavolo: è quello del QR che hai inquadrato.</p>
+    <div><label for="j-t">Tavolo</label><input id="j-t" type="number" min="1" max="${st.rules.tables}" value="${savedTable()}" required></div>
+    <button class="btn full" type="submit">Entra</button></div>
+    <p class="small muted">Presenze accumulate: ${st.profile.presenze}. Ogni ${st.rules.gadget_every} presenze ricevi un gadget in omaggio.</p></form>`;
+}
+function vMatch() {
+  const st = G.st, p = st.part, open = phaseInfo().ph === "gioco";
+  const cd = new Date(p.next_offer_at).getTime() > nowMs();
+  return `${head()}<div class="sec stack">
+    ${open ? `<div class="card gold row"><div class="grow"><b>Offri una bottiglia da condividere</b><div class="small muted">Invita una persona o un tavolo a berla con voi</div></div><button class="btn gold" data-act="bottle">Scegli</button></div>` : ""}
+    <div class="row"><h2 class="grow">I tuoi match</h2>${open ? `<span class="pill rose">${cd ? `Prossimo drink tra <span data-cd="${p.next_offer_at}">${mmss(left(p.next_offer_at))}</span>` : "Puoi offrire un drink"}</span>` : ""}</div>
+    ${st.people.map(x => `<button class="card row" style="text-align:left;width:100%" data-person="${x.id}">
+      <span class="avatar" style="background:${color(x.name)}">${initial(x.name)}</span>
+      <span class="grow"><b style="font-size:17px">${esc(x.name)}${x.age ? ", " + x.age : ""}</b><span class="small muted" style="display:block">Tavolo ${x.table}${x.fav ? " · ama il " + esc(x.fav) : ""}</span><span class="bar"><i style="width:${x.pct}%"></i></span></span>
+      <span class="pct">${x.pct}%</span></button>`).join("") || `<p class="empty">Ancora nessuno compatibile al momento. Le persone compaiono appena entrano nel gioco.</p>`}
+  </div>`;
+}
+function vBiglietti() {
+  const st = G.st, p = st.part;
+  return `${head()}<div class="sec stack"><h2>Bigliettini</h2>
+    <div class="card gold stack"><b style="font-size:18px">Vuoi scrivere a qualcuno? Mandagli un bigliettino</b>
+      <div class="small">Sul tuo tavolo trovi i bigliettini e una penna. Lo staff lo consegna direttamente alla persona o al tavolo che vuoi.</div>
+      <ol style="margin:0;padding-left:20px;display:grid;gap:6px"><li>Scrivi il tuo messaggio.</li><li>In alto scrivi <b>per chi è</b>: nome e tavolo (li trovi nei tuoi match).</li><li>Firmalo con <b>il tuo nome e il tuo tavolo</b>, così sa chi sei.</li><li>Consegnalo a un cameriere o allo staff: ci pensano loro.</li></ol></div>
+    <div class="card"><div class="small muted">Firma così</div><b style="font-size:21px;font-family:var(--font-title)">${esc(st.profile.name)} · tavolo ${p.table}</b></div>
+    <h3>A chi scrivere</h3>
+    ${st.people.map(x => `<button class="card row" style="text-align:left;width:100%" data-note="${x.id}"><span class="avatar" style="background:${color(x.name)}">${initial(x.name)}</span><span class="grow"><b>${esc(x.name)}</b><span class="small muted" style="display:block">Tavolo ${x.table}</span></span><span class="pill">${x.pct}%</span></button>`).join("") || `<p class="empty">Nessuno ancora.</p>`}
+    <p class="small muted">Scrivi con rispetto: lo staff non consegna bigliettini offensivi o volgari.</p></div>`;
+}
+const ORD = { coda: "In coda al bar", preparazione: "In preparazione", pronto: "In arrivo al tavolo", consegnato: "Consegnato" };
+function movLabel(m) {
+  if (m.status === "accettato") return ORD[m.order_status] || "Accettato";
+  if (m.dir === "out") return { attesa: "In attesa di risposta", attesa_pagamento: "Accettato: da pagare", rifiutato: "Non accettato", scaduto: "Non accettato", annullato: "Annullato" }[m.status];
+  return { attesa: "Da accettare", attesa_pagamento: "In attesa del pagamento", rifiutato: "Rifiutato", scaduto: "Scaduto", annullato: "Annullato" }[m.status];
+}
+function vDrink() {
+  const st = G.st, p = st.part, open = phaseInfo().ph === "gioco", price = euro(st.rules.price_cents);
+  const ps = st.per_se_order;
+  return `${head()}<div class="sec stack"><h2>I tuoi drink</h2>
+    <div class="counters"><div class="ctr"><b>${p.per_se_used ? 0 : 1}</b><span>Drink per sé rimasti</span></div><div class="ctr"><b>${p.ricevere_left}</b><span>Drink da ricevere rimasti</span></div><div class="ctr"><b>${p.slot_left}</b><span>Slot extra</span></div></div>
+    ${toPayCards()}
+    <div class="card stack"><div><b>Il tuo drink per sé</b> <span class="small muted">(incluso nell'ingresso)</span>
+      <div class="small muted">${ps ? `${esc(ps.drink)}: ${ORD[ps.status]}` : p.per_se_used ? "Già ritirato al bancone." : open ? `Ordinalo ora e te lo portiamo al tavolo ${p.table}. Se non lo ordini, dopo le 00:30 lo ritiri al bancone.` : "Lo ordini quando inizia il gioco."}</div></div>
+      ${!p.per_se_used && open ? `<button class="btn gold full" data-act="perse">Ordina il mio drink</button>` : ""}</div>
+    ${open ? `<div class="card stack"><b>Slot extra · ${price} l'uno</b><div class="small muted">${p.ricevere_left > 0 ? `Si sbloccano quando finisci i drink da ricevere (te ne restano ${p.ricevere_left}).` : "Hai finito i drink da ricevere: con gli slot extra chi ti offre da bere non paga nulla. Quelli non usati li ritiri al bancone dopo le 00:30."}</div>
+      <button class="btn full" data-act="slot" ${p.ricevere_left > 0 ? "disabled" : ""}>Compra slot extra</button></div>` : ""}
+    <div class="card gold stack"><b>Bottiglie da condividere</b>
+      <div class="small muted">Scegli una bottiglia e invita una persona o un altro tavolo a berla con voi. Prima chiedi al bar quali bottiglie sono disponibili: si paga in cassa e ve la serviamo al tavolo. Una bottiglia vale un invito.</div>
+      ${open ? `<button class="btn gold full" data-act="bottle">Offri una bottiglia</button>` : ""}
+      ${st.my_bottles.map(b => `<div class="kv"><span>${esc(b.bottle)} · ${b.is_table ? "" : "a "}${esc(b.target)}</span><b>${{ attesa: "in attesa", accettato: "accettato: paga al bar", rifiutato: "non accettato", scaduto: "scaduto", servita: "servita", fatto: "servita" }[b.status]}</b></div>`).join("")}
+      <details><summary class="small" style="cursor:pointer;min-height:32px">Listino bottiglie</summary>${st.bottles.map(b => `<div class="kv"><span>${esc(b.name)}</span><b>${euro(b.price_cents)}</b></div>`).join("")}</details></div>
+    <h3>Movimenti</h3>
+    ${st.movimenti.map(m => `<div class="card"><div class="row"><b class="grow">${esc(m.drink)}</b><span class="pill">${movLabel(m)}</span></div>
+      <div class="small muted">${m.dir === "out" ? "Offerto da te a " : "Offerto da "}${esc(m.other)} · tavolo ${m.other_table ?? "?"}${m.kind === "pagato" ? " · pagato " + price : m.kind === "slot" ? " · slot extra" : ""}</div></div>`).join("") || `<p class="empty">Ancora nessun drink. Offrine uno dai tuoi match.</p>`}
+  </div>`;
+}
+function toPayCards() {
+  return G.st.to_pay.map(o => `<div class="card gold stack"><b>${esc(o.to)} ha accettato il tuo ${esc(o.drink)}</b><div class="small">Paga ${euro(G.st.rules.price_cents)} entro <span data-cd="${o.expires_at}">${mmss(left(o.expires_at))}</span> e il drink parte dal bar.</div><button class="btn gold full" data-pay="${o.id}">Paga con SumUp</button></div>`).join("");
+}
+function vFoto() {
+  const st = G.st, open = ["prima", "gioco"].includes(phaseInfo().ph);
+  return `${head()}<div class="sec stack"><h2>Sul maxischermo</h2>
+    <div class="card stack"><p style="margin:0">Scatta o scegli una foto: va subito sul maxischermo con il tuo nome.</p>
+    <button class="btn full" data-act="photo" ${st.profile.photo_blocked || !open || G.busy ? "disabled" : ""}>${st.profile.photo_blocked ? "Invio foto bloccato dallo staff" : G.busy ? "Invio in corso…" : "Scatta o scegli una foto"}</button>
+    <p class="small muted" style="margin:0">Solo foto di persone d'accordo. Lo staff può rimuovere le foto non adatte e bloccare l'invio.</p></div>
+    <div class="photos">${st.photos.map(p => `<div class="ph"><img src="${photoUrl(p.path)}" alt="La tua foto" loading="lazy"><span>${p.hidden ? "Rimossa dallo staff" : "In onda"}</span></div>`).join("")}</div></div>`;
+}
+function vProfilo() {
+  const st = G.st, pr = st.profile, p = st.part, every = st.rules.gadget_every, inCycle = pr.presenze % every || every;
+  return `${head()}<div class="sec stack">
+    <div class="card row"><span class="avatar" style="background:${color(pr.name)}">${initial(pr.name)}</span><div class="grow"><h2 style="font-size:26px">${esc(pr.name)}, ${pr.age}</h2><div class="small muted">Tavolo ${p.table} · ${esc((pr.seek || "").toLowerCase())}</div></div></div>
+    <div class="card stack"><div class="row"><b class="grow">Presenze</b><span class="pill gold">${pr.presenze} serate</span></div>
+      <div class="row" style="gap:6px">${Array.from({ length: every }, (_, i) => `<span style="flex:1;height:10px;border-radius:5px;background:${i < inCycle ? "var(--gold)" : "var(--panel2)"}"></span>`).join("")}</div>
+      <div class="small">${p.gadget_n ? (p.gadget_given ? `${esc(p.gadget_name || "Gadget n." + p.gadget_n)} consegnato. Il prossimo tra ${every} presenze.` : `Stasera hai diritto a <b>${esc(p.gadget_name || "un gadget")}</b>! Lo staff te lo porta al tavolo.`) : `Ti mancano ${every - inCycle} presenze al prossimo gadget.`}</div></div>
+    <div class="card"><b>Su di me</b><p class="muted" style="margin:4px 0 0">${esc(pr.bio) || "—"}</p><p class="small muted" style="margin:6px 0 0">Drink preferito: ${esc(pr.fav_drink || "—")}</p></div>
+    <div class="card stack"><b>Hai cambiato tavolo?</b><div class="row"><input id="newt" type="number" min="1" value="${p.table}" aria-label="Nuovo tavolo"><button class="btn" data-act="table">Aggiorna</button></div></div>
+    <button class="btn ghost full" data-act="editprofile">Modifica profilo</button>
+    <a class="btn ghost full" style="display:grid;place-items:center;text-decoration:none" href="regolamento.html" target="_blank" rel="noopener">Regolamento della serata</a>
+    <button class="btn ghost full" data-act="logout">Esci</button></div>`;
+}
+function vClosed() {
+  const st = G.st, p = st.part, b = st.buoni, ph = phaseInfo().ph;
+  const any = b.per_se || b.slots > 0;
+  return `${head()}<div class="sec stack"><h2>I miei buoni</h2>
+    ${toPayCards()}
+    ${ph === "fine" ? `<p class="empty">Il locale è chiuso: i buoni non ritirati sono scaduti.</p>` : any ? `<div class="card stack" style="justify-items:center;text-align:center"><div class="qr">${qrSvg(p.code)}</div>
+      <div><div class="small muted">Mostra il QR al barman oppure detta il codice</div><b style="font-size:28px;letter-spacing:.12em">${esc(p.code)}</b></div>
+      ${b.per_se ? `<span class="pill gold">1 drink per sé</span>` : ""}${b.slots > 0 ? `<span class="pill gold">${b.slots} slot extra</span>` : ""}
+      <div class="small muted">Valido fino alle ${hhmm(st.serata.closes_at)}</div></div>` : `<p class="empty">${p.slot_left > 0 ? "Gli slot extra non usati compaiono qui tra pochi minuti." : "Nessun buono da ritirare. Buon DJ set!"}</p>`}
+    <button class="btn ghost full" data-act="logout">Esci</button></div>`;
+}
+
+/* ---------------- sheet ---------------- */
+function sheetHtml() {
+  const st = G.st, s = G.sheet, close = `<button class="btn ghost" data-act="close">Chiudi</button>`;
+  if (G.screen !== "main") return "";
+  if (!s) {
+    const inc = st.incoming?.[0];
+    if (inc) return `<div class="sheet-bg"><div class="sheet stack" role="dialog" aria-label="Drink offerto"><div class="row"><span class="avatar" style="background:${color(inc.from)}">${initial(inc.from)}</span><div class="grow"><h2 style="font-size:25px">${esc(inc.from)} · tavolo ${inc.table} ti ha offerto un ${esc(inc.drink)}</h2></div></div>
+      <p class="muted" style="margin:0">Hai <b data-cd="${inc.expires_at}">${mmss(left(inc.expires_at))}</b> per rispondere. Se rifiuti non viene preparato e non conta nei tuoi drink.</p>
+      <div class="row"><button class="btn ghost grow" data-ans="0" data-id="${inc.id}">Rifiuta</button><button class="btn ok grow" data-ans="1" data-id="${inc.id}">Accetta</button></div></div></div>`;
+    const bi = st.bottle_incoming?.[0];
+    if (bi) return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><h2 style="font-size:25px">Il tavolo di ${esc(bi.from)} (tavolo ${bi.table}) ${bi.to_table ? "vi invita" : "ti invita"} a condividere una ${esc(bi.bottle)}!</h2>
+      <p class="muted" style="margin:0">Se accetti, raggiungi il loro tavolo. Hai <b data-cd="${bi.expires_at}">${mmss(left(bi.expires_at))}</b> per rispondere${bi.to_table ? "; basta che accetti una persona del tavolo" : ""}.</p>
+      <div class="row"><button class="btn ghost grow" data-bans="0" data-id="${bi.id}">Rifiuta</button><button class="btn ok grow" data-bans="1" data-id="${bi.id}">Accetta</button></div></div></div>`;
+    const tp = st.to_pay?.find(o => !G.seenPay.has(o.id));
+    if (tp) return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><h2 style="font-size:25px">${esc(tp.to)} ha accettato il tuo ${esc(tp.drink)}!</h2>
+      <p class="muted" style="margin:0">Ha già ricevuto tutti i drink gratuiti: paga ${euro(st.rules.price_cents)} con SumUp entro <b data-cd="${tp.expires_at}">${mmss(left(tp.expires_at))}</b> e il drink parte dal bar.</p>
+      <div class="row"><button class="btn ghost grow" data-seenpay="${tp.id}">Dopo</button><button class="btn gold grow" data-pay="${tp.id}">Paga ora</button></div></div></div>`;
+    return "";
+  }
+  if (s.k === "person") {
+    const x = st.people.find(q => q.id === s.id); if (!x) return "";
+    return `<div class="sheet-bg" data-bg="1"><div class="sheet stack" role="dialog"><div class="row"><span class="avatar" style="background:${color(x.name)}">${initial(x.name)}</span><div class="grow"><h2 style="font-size:28px">${esc(x.name)}${x.age ? ", " + x.age : ""}</h2><div class="small muted">Tavolo ${x.table}</div></div><span class="pct">${x.pct}%</span></div>
+      ${x.bio ? `<p style="margin:0">${esc(x.bio)}</p>` : ""}<div class="chips">${(x.traits || []).map(t => `<span class="pill">${esc(t)}</span>`).join("")}</div>
+      ${x.fav ? `<p class="small muted" style="margin:0">Drink preferito: <b style="color:var(--gold)">${esc(x.fav)}</b></p>` : ""}
+      <div class="row"><button class="btn ghost grow" data-note="${x.id}">Bigliettino</button><button class="btn gold grow" data-offer="${x.id}">Offri un drink</button></div>
+      <div class="row"><button class="btn ghost small grow" data-block="${x.id}">Blocca</button><button class="btn ghost small grow" data-report="${x.id}">Segnala</button></div></div></div>`;
+  }
+  if (s.k === "note") {
+    const x = st.people.find(q => q.id === s.id); if (!x) return "";
+    return `<div class="sheet-bg" data-bg="1"><div class="sheet stack" role="dialog"><div class="row"><h2 class="grow" style="font-size:25px">Bigliettino per ${esc(x.name)}</h2>${close}</div>
+      <div class="note-paper stack"><div class="small" style="color:#7a5a2a">Scrivi in alto</div><b style="font-size:20px">Per: ${esc(x.name)} · tavolo ${x.table}</b><div style="min-height:46px;border-bottom:1px dashed #c9a86a"></div><b>Da: ${esc(st.profile.name)} · tavolo ${st.part.table}</b></div>
+      <p class="muted" style="margin:0">Prendi un bigliettino dal tuo tavolo, scrivi il messaggio e consegnalo a un cameriere o allo staff: lo portano a ${esc(x.name)}.</p>
+      <button class="btn gold full" data-offer="${x.id}">Oppure offrigli un drink</button></div></div>`;
+  }
+  if (s.k === "pick") {
+    const x = s.id ? st.people.find(q => q.id === s.id) : null;
+    const info = !x ? "Il tuo drink incluso: te lo portiamo al tavolo" : s.preview === "offerto" ? "Gratis per te" : s.preview === "slot" ? `Gratis: usa uno slot extra di ${esc(x.name)}` : s.preview === "pagato" ? `Ha finito i drink gratuiti: se accetta, paghi ${euro(st.rules.price_cents)} con SumUp` : "…";
+    return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><div class="row"><h2 class="grow" style="font-size:25px">${x ? "Offri a " + esc(x.name) : "Il tuo drink"}</h2>${close}</div><span class="pill ${s.preview === "pagato" ? "gold" : ""}">${info}</span>
+      <div class="drinks">${st.drinks.map(d => `<button class="drink" data-pick="${esc(d)}" aria-pressed="${s.drink === d}">${esc(d)}${x && d === x.fav ? '<span class="fav">il suo preferito</span>' : ""}</button>`).join("")}</div>
+      <button class="btn full" data-act="${x ? "sendoffer" : "sendperse"}" ${s.drink && !G.busy ? "" : "disabled"}>${x ? "Invia il drink" : "Ordina al tavolo " + st.part.table}</button></div></div>`;
+  }
+  if (s.k === "slot") {
+    return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><div class="row"><h2 class="grow" style="font-size:25px">Slot extra</h2>${close}</div>
+      <p class="muted" style="margin:0">Ogni slot permette a qualcuno di offrirti un drink senza pagare. Quelli non usati li ritiri al bancone dopo le 00:30. Non sono rimborsabili.</p>
+      <div class="row" style="justify-content:center;gap:18px"><button class="btn ghost" data-slotn="${Math.max(1, s.n - 1)}" aria-label="Meno">−</button><span class="pct" style="color:var(--gold)">${s.n}</span><button class="btn ghost" data-slotn="${Math.min(20, s.n + 1)}" aria-label="Più">+</button></div>
+      <button class="btn gold full" data-act="buyslot" ${G.busy ? "disabled" : ""}>${G.busy ? "Apro SumUp…" : "Paga " + euro(st.rules.price_cents * s.n) + " con SumUp"}</button></div></div>`;
+  }
+  if (s.k === "bottle") {
+    return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><div class="row"><h2 class="grow" style="font-size:25px">Offri una bottiglia</h2>${close}</div>
+      <div class="card gold small">Prima chiedi al bar quali bottiglie sono disponibili stasera. La bottiglia si paga in cassa e viene servita al vostro tavolo, dove vi raggiungono gli invitati.</div>
+      <h3>1. La bottiglia</h3><div class="drinks">${st.bottles.map(b => `<button class="drink" data-btype="${esc(b.name)}" aria-pressed="${s.type === b.name}">${esc(b.name)}<span class="fav">${euro(b.price_cents)}</span></button>`).join("")}</div>
+      <h3>2. Chi invitare</h3><div class="small muted">Una persona</div><div class="chips">${st.people.map(x => `<button class="chip" data-inv="p:${x.id}" aria-pressed="${s.inv === "p:" + x.id}">${esc(x.name)} · ${x.table}</button>`).join("") || "<span class='small muted'>Nessuno</span>"}</div>
+      <div class="small muted">Oppure un tavolo intero (basta che accetti una persona)</div><div class="chips">${st.tables.sort((a, b) => a - b).map(t => `<button class="chip" data-inv="t:${t}" aria-pressed="${s.inv === "t:" + t}">Tavolo ${t}</button>`).join("") || "<span class='small muted'>Nessuno</span>"}</div>
+      <button class="btn gold full" data-act="sendbottle" ${s.type && s.inv && !G.busy ? "" : "disabled"}>Invia l'invito</button></div></div>`;
+  }
+  return "";
+}
+
+/* ---------------- render ---------------- */
+function render() {
+  const sc = G.screen;
+  let html = "";
+  if (sc === "loading") html = `<div class="spinner"></div>`;
+  else if (sc === "auth") html = vAuth();
+  else if (sc === "profile") html = vProfile();
+  else if (sc === "newpw") html = `<div class="head"><div class="logo"><div class="logo-mark">Eros</div><small>Nuova password</small></div></div>
+    <form class="sec stack" id="pwf"><div class="card stack"><div><label for="n-pw">Nuova password (almeno 6 caratteri)</label><input id="n-pw" type="password" minlength="6" autocomplete="new-password" required></div><button class="btn full" type="submit">Salva password</button></div></form>`;
+  else if (sc === "join") html = vJoin();
+  else {
+    const ph = phaseInfo().ph;
+    html = ph === "chiuso" || ph === "fine" || ph === "nessuna" ? vClosed() : ({ match: vMatch, biglietti: vBiglietti, drink: vDrink, foto: vFoto, profilo: vProfilo })[G.tab]();
+  }
+  $("banner").innerHTML = bannerHtml();
+  const y = window.scrollY, key = sc + G.tab;
+  $("view").innerHTML = `<div class="app">${html}</div>`;
+  if (G._key === key) window.scrollTo(0, y); else { G._key = key; window.scrollTo(0, 0); }
+  const ph = phaseInfo().ph, showTabs = sc === "main" && (ph === "gioco" || ph === "prima");
+  $("tabs").classList.toggle("hidden", !showTabs);
+  if (showTabs) $("tabrow").innerHTML = [["match", "Match"], ["biglietti", "Bigliettini"], ["drink", "Drink"], ["foto", "Foto"], ["profilo", "Profilo"]]
+    .map(([k, l]) => `<button class="tab" data-tab="${k}" aria-pressed="${G.tab === k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${l}${k === "drink" && G.st.to_pay.length ? '<span class="dot"></span>' : ""}</button>`).join("");
+  $("sheet").innerHTML = sheetHtml();
+}
+setInterval(() => {               // conti alla rovescia
+  let done = false;
+  document.querySelectorAll("[data-cd]").forEach(el => { const ms = left(el.dataset.cd); el.textContent = mmss(ms); if (ms <= 0) done = true; });
+  if (done && !G._cdFired) { G._cdFired = true; setTimeout(() => { G._cdFired = false; load(true); }, 1500); }
+}, 1000);
+
+/* ---------------- azioni ---------------- */
+async function openOffer(id) {
+  const st = G.st;
+  if (phaseInfo().ph !== "gioco") return toast("Ora non si possono offrire drink", true);
+  if (new Date(st.part.next_offer_at).getTime() > nowMs()) return toast("Puoi offrire il prossimo drink tra " + mmss(left(st.part.next_offer_at)), true);
+  G.sheet = { k: "pick", id, preview: null }; render();
+  const pv = await act(() => rpc("offer_preview", { p_to: id }));
+  if (G.sheet?.k === "pick" && G.sheet.id === id) { G.sheet.preview = pv; render(); }
+}
+async function startPayment(body) {
+  if (G.busy) return; G.busy = true; render();
+  const r = await act(() => payCall({ ...body, action: "create", return_url: returnUrl() }));
+  if (r?.url) { location.href = r.url; return; }
+  G.busy = false; render();
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button,[data-bg]"); if (!b) return; const d = b.dataset;
+  if (d.bg && e.target !== b) return;
+  if (d.bg) { G.sheet = null; return render(); }
+  if (d.auth) { G.authMode = d.auth; return render(); }
+  if (d.chip) { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); return; }
+  if (d.tab) { G.tab = d.tab; G.sheet = null; return render(); }
+  if (d.person) { G.sheet = { k: "person", id: d.person }; return render(); }
+  if (d.note) { G.sheet = { k: "note", id: d.note }; return render(); }
+  if (d.offer) return openOffer(d.offer);
+  if (d.pick) { G.sheet.drink = d.pick; return render(); }
+  if (d.btype) { G.sheet.type = d.btype; return render(); }
+  if (d.inv) { G.sheet.inv = d.inv; return render(); }
+  if (d.slotn) { G.sheet.n = +d.slotn; return render(); }
+  if (d.seenpay) { G.seenPay.add(+d.seenpay); return render(); }
+  if (d.pay) { G.seenPay.add(+d.pay); return startPayment({ purpose: "drink", offer_id: +d.pay }); }
+  if (d.ans) {
+    b.disabled = true;
+    const r = await act(() => rpc("answer_offer", { p_id: +d.id, p_accept: d.ans === "1" }));
+    if (r?.status === "accettato") toast("Accettato! Il drink arriva al tavolo " + G.st.part.table);
+    else if (r?.status === "attesa_pagamento") toast("Accettato! Chi te l'ha offerto ora deve pagarlo: poi arriva al tavolo");
+    else if (r?.status === "rifiutato") toast("Drink rifiutato. Nessun problema.");
+    else if (r) toast("Questa offerta non è più valida");
+    return load(true);
+  }
+  if (d.bans) {
+    b.disabled = true;
+    const r = await act(() => rpc("answer_bottle", { p_id: +d.id, p_accept: d.bans === "1" }));
+    if (r?.status === "accettato") toast("Accettato! Raggiungete il loro tavolo");
+    else if (r?.status === "rifiutato") toast("Invito rifiutato");
+    else if (r) toast("Questo invito non è più valido");
+    return load(true);
+  }
+  if (d.block) { if (await act(() => rpc("block_user", { p_id: d.block }), "Persona bloccata: non può più offrirti drink né inviti")) { G.sheet = null; load(true); } return; }
+  if (d.report) { await act(() => rpc("report_user", { p_id: d.report }), "Segnalazione inviata allo staff"); return; }
+  const a = d.act;
+  if (a === "close") { G.sheet = null; return render(); }
+  if (a === "sendoffer") {
+    const s = G.sheet; G.busy = true; render();
+    const r = await act(() => rpc("offer_drink", { p_to: s.id, p_drink: s.drink }));
+    G.busy = false;
+    if (r) { const x = G.st.people.find(q => q.id === s.id); toast(`Drink inviato a ${x?.name || ""}: ha ${G.st.rules.answer_min} minuti per rispondere`); G.sheet = null; }
+    return load(true);
+  }
+  if (a === "perse") { G.sheet = { k: "pick", id: null }; return render(); }
+  if (a === "sendperse") {
+    G.busy = true; render();
+    const r = await act(() => rpc("order_per_se", { p_drink: G.sheet.drink }), "Il tuo drink arriva al tavolo");
+    G.busy = false; if (r) G.sheet = null; return load(true);
+  }
+  if (a === "slot") { G.sheet = { k: "slot", n: 1 }; return render(); }
+  if (a === "buyslot") return startPayment({ purpose: "slot", qty: G.sheet.n });
+  if (a === "bottle") { G.sheet = { k: "bottle" }; return render(); }
+  if (a === "sendbottle") {
+    const [k, v] = G.sheet.inv.split(":"); G.busy = true; render();
+    const r = await act(() => rpc("bottle_invite", { p_bottle: G.sheet.type, p_user: k === "p" ? v : null, p_table: k === "t" ? +v : null }), "Invito inviato: se accettano, andate al bar a pagare");
+    G.busy = false; if (r) G.sheet = null; return load(true);
+  }
+  if (a === "photo") return $("photoIn").click();
+  if (a === "table") { const t = parseInt($("newt").value, 10); if (await act(() => rpc("join_serata", { p_table: t }), "Tavolo aggiornato")) { try { localStorage.setItem("eros_table", t); } catch (e) {} load(true); } return; }
+  if (a === "editprofile") { G.screen = "profile"; return render(); }
+  if (a === "cancelprofile") { G.screen = "main"; return load(true); }
+  if (a === "logout") { await sb.auth.signOut(); G.st = null; G.screen = "auth"; return render(); }
+  if (a === "reset") {
+    const mail = $("a-mail").value.trim(); if (!mail) return toast("Scrivi prima la tua email", true);
+    const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: returnUrl() });
+    return toast(error ? cleanErr(error.message) : "Ti abbiamo mandato una email per reimpostare la password", !!error);
+  }
+});
+document.addEventListener("submit", async e => {
+  e.preventDefault(); const f = e.target;
+  const btn = f.querySelector("[type=submit]"); if (btn) btn.disabled = true;
+  try {
+    if (f.id === "authf") {
+      const email = $("a-mail").value.trim(), password = $("a-pw").value;
+      const r = G.authMode === "signup" ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+      if (r.error) throw new Error(/Invalid login/i.test(r.error.message) ? "Email o password sbagliate" : /already registered/i.test(r.error.message) ? "Questa email ha già un account: usa Accedi" : r.error.message);
+      if (!r.data.session) { toast("Controlla la tua email per confermare l'account, poi accedi"); G.authMode = "login"; return render(); }
+      G.screen = "loading"; render(); await load(true);
+    }
+    if (f.id === "pwf") {
+      const { error } = await sb.auth.updateUser({ password: $("n-pw").value });
+      if (error) throw new Error(error.message);
+      toast("Password aggiornata"); G.screen = "loading"; await load(true);
+    }
+    if (f.id === "proff") {
+      const pick = k => [...document.querySelectorAll(`[data-chip="${k}"][aria-pressed=true]`)].map(x => x.dataset.v);
+      await rpc("save_profile", { p: { name: $("p-name").value, age: +$("p-age").value, sex: $("p-sex").value, seek: $("p-seek").value,
+        fav_drink: $("p-fav").value, bio: $("p-bio").value, me_traits: pick("me"), want_traits: pick("want"), rules: $("p-rules").checked } });
+      G.screen = "join"; await load(true);
+    }
+    if (f.id === "joinf") {
+      const t = parseInt($("j-t").value, 10);
+      const r = await rpc("join_serata", { p_table: t });
+      try { localStorage.setItem("eros_table", t); } catch (e) {}
+      if (r.new && r.presenze % G.st.rules.gadget_every === 0) toast("Benvenuto/a! Stasera è la tua " + r.presenze + "ª presenza: hai diritto a un gadget!");
+      else toast("Benvenuto/a nel gioco!");
+      G.tab = "match"; await load(true);
+    }
+  } catch (err) { toast(cleanErr(err.message), true); }
+  finally { if (btn) btn.disabled = false; }
+});
+$("photoIn").addEventListener("change", async e => {
+  const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+  G.busy = true; render();
+  await act(async () => {
+    const blob = await shrinkImage(file);
+    const path = `${G.st.serata.id}/${G.user.id}/${Date.now()}.jpg`;
+    const { error } = await sb.storage.from("foto").upload(path, blob, { contentType: "image/jpeg" });
+    if (error) throw new Error(error.message);
+    await rpc("add_photo", { p_path: path });
+  }, "Foto in onda sul maxischermo!");
+  G.busy = false; load(true);
+});
+sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY") { G.screen = "newpw"; render(); } });
+(async () => { await load(true); handleReturn(); })();
+}
+</script>
+</body>
+</html>
