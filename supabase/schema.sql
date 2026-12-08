@@ -307,7 +307,7 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function join_serata(p_table int) returns jsonb language plpgsql security definer set search_path = public as $$
+create or replace function join_serata(p_table int) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare u uuid := me(); s serate := cur_serata(); c settings := cfg(); pr profiles; part partecipazioni; n int; v_code text;
 begin
   select * into pr from profiles where id = u;
