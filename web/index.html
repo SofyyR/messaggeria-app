@@ -47,6 +47,7 @@ async function load(force) {
   try { st = await rpc("guest_state"); }
   catch (e) { if (/accedi/i.test(e.message)) { await sb.auth.signOut(); G.screen = "auth"; return render(); } toast(e.message, true); return; }
   syncNow(st.now);
+  notifyChanges(G.st, st);
   G.st = st;
   if ((G.screen === "profile" || G.screen === "newpw") && !force) return;   // non interrompere i moduli
   G.screen = !st.profile.complete ? "profile" : !st.part ? "join" : "main";
@@ -56,6 +57,27 @@ async function load(force) {
 }
 setInterval(() => { if (!document.hidden && ["main", "join"].includes(G.screen)) load(); }, 4000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && G.screen !== "profile" && G.screen !== "auth") load(); });
+
+/* avvisi a chi offre: quando l'altro risponde */
+function notifyChanges(prev, st) {
+  if (!prev?.part || !st?.part) return;
+  const old = {}; (prev.movimenti || []).forEach(m => old[m.id] = m.status);
+  for (const m of st.movimenti || []) {
+    if (m.dir !== "out" || old[m.id] !== "attesa" || m.status === "attesa") continue;
+    if (m.status === "accettato") alertMsg(`🥂 ${m.other} ha accettato il tuo ${m.drink}! Arriva al tavolo ${m.other_table}`);
+    else if (m.status === "rifiutato" || m.status === "scaduto") alertMsg(`${m.other} non ha accettato il ${m.drink}. Puoi offrire subito a qualcun altro`);
+  }
+  const ob = {}; (prev.my_bottles || []).forEach(b => ob[b.id] = b.status);
+  for (const b of st.my_bottles || []) {
+    if (ob[b.id] !== "attesa" || b.status === "attesa") continue;
+    if (b.status === "accettato") alertMsg(`🍾 ${b.accepted_by || b.target} ha accettato la ${b.bottle}! Pagala in cassa`);
+    else alertMsg(`L'invito per la ${b.bottle} non è stato accettato`);
+  }
+}
+function alertMsg(msg) {
+  toast(msg, false, 8000);
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
 
 /* pagamenti: al ritorno da SumUp e per quelli rimasti in sospeso */
 let lastPayCheck = 0;

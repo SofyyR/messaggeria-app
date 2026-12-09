@@ -18,11 +18,11 @@ const COLORS = ["#b23a5e", "#7a3fa0", "#c0662d", "#2f7d6d", "#3d5fa8", "#a8323a"
 const color = n => COLORS[(String(n || "?").charCodeAt(0) || 0) % COLORS.length];
 const initial = n => esc((String(n || "?").trim()[0] || "?").toUpperCase());
 
-function toast(msg, err) {
+function toast(msg, err, ms) {
   const box = $("toasts"); if (!box) return;
   const d = document.createElement("div"); d.className = "toast" + (err ? " err" : ""); d.textContent = msg;
   box.append(d); while (box.children.length > 2) box.firstChild.remove();
-  setTimeout(() => d.remove(), err ? 5000 : 3500);
+  setTimeout(() => d.remove(), ms || (err ? 5000 : 3500));
 }
 function cleanErr(m) {
   m = String(m || "Qualcosa è andato storto");
