@@ -70,8 +70,8 @@ function notifyChanges(prev, st) {
   const ob = {}; (prev.my_bottles || []).forEach(b => ob[b.id] = b.status);
   for (const b of st.my_bottles || []) {
     if (ob[b.id] !== "attesa" || b.status === "attesa") continue;
-    if (b.status === "accettato") alertMsg(`🍾 ${b.accepted_by || b.target} ha accettato la ${b.bottle}! Pagala in cassa`);
-    else alertMsg(`L'invito per la ${b.bottle} non è stato accettato`);
+    if (b.status === "accettato") alertMsg(`🍾 ${b.accepted_by || b.target} ha accettato la bottiglia di ${b.bottle}! Pagala in cassa`);
+    else alertMsg(`L'invito per la bottiglia di ${b.bottle} non è stato accettato`);
   }
 }
 function alertMsg(msg) {
@@ -214,7 +214,7 @@ function vDrink() {
     <div class="card gold stack"><b>Bottiglie da condividere</b>
       <div class="small muted">Scegli una bottiglia e invita una persona o un altro tavolo a berla con voi. Prima chiedi al bar quali bottiglie sono disponibili: si paga in cassa e ve la serviamo al tavolo. Una bottiglia vale un invito.</div>
       ${open ? `<button class="btn gold full" data-act="bottle">Offri una bottiglia</button>` : ""}
-      ${st.my_bottles.map(b => `<div class="kv"><span>${esc(b.bottle)} · ${b.is_table ? "" : "a "}${esc(b.target)}</span><b>${{ attesa: "in attesa", accettato: "accettato: paga al bar", rifiutato: "non accettato", scaduto: "scaduto", servita: "servita", fatto: "servita" }[b.status]}</b></div>`).join("")}
+      ${st.my_bottles.map(b => `<div class="kv"><span>Bottiglia di ${esc(b.bottle)} · ${b.is_table ? "" : "a "}${esc(b.target)}</span><b>${{ attesa: "in attesa", accettato: "accettato: paga al bar", rifiutato: "non accettato", scaduto: "scaduto", servita: "servita", fatto: "servita" }[b.status]}</b></div>`).join("")}
       <details><summary class="small" style="cursor:pointer;min-height:32px">Listino bottiglie</summary>${st.bottles.map(b => `<div class="kv"><span>${esc(b.name)}</span><b>${euro(b.price_cents)}</b></div>`).join("")}</details></div>
     <h3>Movimenti</h3>
     ${st.movimenti.map(m => `<div class="card"><div class="row"><b class="grow">${esc(m.drink)}</b><span class="pill">${movLabel(m)}</span></div>
@@ -267,7 +267,7 @@ function sheetHtml() {
       <p class="muted" style="margin:0">Hai <b data-cd="${inc.expires_at}">${mmss(left(inc.expires_at))}</b> per rispondere. Se rifiuti non viene preparato e non conta nei tuoi drink.</p>
       <div class="row"><button class="btn ghost grow" data-ans="0" data-id="${inc.id}">Rifiuta</button><button class="btn ok grow" data-ans="1" data-id="${inc.id}">Accetta</button></div></div></div>`;
     const bi = st.bottle_incoming?.[0];
-    if (bi) return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><h2 style="font-size:25px">Il tavolo di ${esc(bi.from)} (tavolo ${bi.table}) ${bi.to_table ? "vi invita" : "ti invita"} a condividere una ${esc(bi.bottle)}!</h2>
+    if (bi) return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><h2 style="font-size:25px">Il tavolo di ${esc(bi.from)} (tavolo ${bi.table}) ${bi.to_table ? "vi invita" : "ti invita"} a condividere una bottiglia di ${esc(bi.bottle)}!</h2>
       <p class="muted" style="margin:0">Se accetti, raggiungi il loro tavolo. Hai <b data-cd="${bi.expires_at}">${mmss(left(bi.expires_at))}</b> per rispondere${bi.to_table ? "; basta che accetti una persona del tavolo" : ""}.</p>
       <div class="row"><button class="btn ghost grow" data-bans="0" data-id="${bi.id}">Rifiuta</button><button class="btn ok grow" data-bans="1" data-id="${bi.id}">Accetta</button></div></div></div>`;
     const tp = st.to_pay?.find(o => !G.seenPay.has(o.id));
