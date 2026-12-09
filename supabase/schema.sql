@@ -735,7 +735,6 @@ begin
   if not found then raise exception 'Prima entra nel gioco'; end if;
   if p_purpose = 'slot' then
     if phase_of(s) <> 'gioco' then raise exception 'Gli slot extra si comprano solo durante il gioco'; end if;
-    if p.ricevere_left > 0 then raise exception 'Gli slot extra si sbloccano quando finisci i drink da ricevere'; end if;
     if p_qty is null or p_qty < 1 or p_qty > 20 then raise exception 'Quantità non valida'; end if;
     amt := c.price_cents * p_qty; descr := p_qty || ' slot extra';
   elsif p_purpose = 'drink' then

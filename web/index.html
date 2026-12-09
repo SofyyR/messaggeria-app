@@ -211,8 +211,8 @@ function vDrink() {
     <div class="card stack"><div><b>Il tuo drink per sé</b> <span class="small muted">(incluso nell'ingresso)</span>
       <div class="small muted">${ps ? `${esc(ps.drink)}: ${ORD[ps.status]}` : p.per_se_used ? "Già ritirato al bancone." : open ? `Ordinalo ora e te lo portiamo al tavolo ${p.table}. Se non lo ordini, dopo le 00:30 lo ritiri al bancone.` : "Lo ordini quando inizia il gioco."}</div></div>
       ${!p.per_se_used && open ? `<button class="btn gold full" data-act="perse">Ordina il mio drink</button>` : ""}</div>
-    ${open ? `<div class="card stack"><b>Slot extra · ${price} l'uno</b><div class="small muted">${p.ricevere_left > 0 ? `Si sbloccano quando finisci i drink da ricevere (te ne restano ${p.ricevere_left}).` : "Hai finito i drink da ricevere: con gli slot extra chi ti offre da bere non paga nulla. Quelli non usati li ritiri al bancone dopo le 00:30."}</div>
-      <button class="btn full" data-act="slot" ${p.ricevere_left > 0 ? "disabled" : ""}>Compra slot extra</button></div>` : ""}
+    ${open ? `<div class="card stack"><b>Slot extra · ${price} l'uno</b><div class="small muted">Puoi comprarli quando vuoi, anche subito. Si usano dopo i tuoi ${st.rules.da_ricevere} drink da ricevere: chi ti offre da bere non paga nulla. Quelli non usati li ritiri al bancone dopo le 00:30.</div>
+      <button class="btn full" data-act="slot">Compra slot extra</button></div>` : ""}
     <div class="card gold stack"><b>Bottiglie da condividere</b>
       <div class="small muted">Scegli una bottiglia e invita una persona o un altro tavolo a berla con voi. Prima chiedi al bar quali bottiglie sono disponibili: si paga in cassa e ve la serviamo al tavolo. Una bottiglia vale un invito.</div>
       ${open ? `<button class="btn gold full" data-act="bottle">Offri una bottiglia</button>` : ""}
