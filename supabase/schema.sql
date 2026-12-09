@@ -736,12 +736,14 @@ begin
   if p_purpose = 'slot' then
     if phase_of(s) <> 'gioco' then raise exception 'Gli slot extra si comprano solo durante il gioco'; end if;
     if p_qty is null or p_qty < 1 or p_qty > 20 then raise exception 'Quantità non valida'; end if;
-    amt := c.price_cents * p_qty; descr := p_qty || ' slot extra';
+    amt := c.price_cents * p_qty;
+    descr := 'Voucher monouso Giardino della Ninfa - ' || p_qty || case when p_qty = 1 then ' drink' else ' drink (slot extra)' end || ' - IVA 10% inclusa';
   elsif p_purpose = 'drink' then
     select * into o from offers where id = p_offer and from_user = p_user;
     if not found or o.status <> 'attesa_pagamento' or o.expires_at < now() then raise exception 'Questo drink non è più da pagare'; end if;
     select name into tn from profiles where id = o.to_user;
-    p_qty := 1; amt := c.price_cents; descr := o.drink || ' per ' || tn;
+    p_qty := 1; amt := c.price_cents;
+    descr := 'Voucher monouso Giardino della Ninfa - 1 drink (' || o.drink || ' per ' || tn || ') - IVA 10% inclusa';
   else raise exception 'Pagamento non valido'; end if;
   insert into payments (user_id, serata_id, purpose, qty, offer_id, amount_cents)
     values (p_user, s.id, p_purpose, p_qty, p_offer, amt) returning id into pid;

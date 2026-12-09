@@ -274,7 +274,7 @@ function sheetHtml() {
       <div class="row"><button class="btn ghost grow" data-bans="0" data-id="${bi.id}">Rifiuta</button><button class="btn ok grow" data-bans="1" data-id="${bi.id}">Accetta</button></div></div></div>`;
     const tp = st.to_pay?.find(o => !G.seenPay.has(o.id));
     if (tp) return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><h2 style="font-size:25px">${esc(tp.to)} ha accettato il tuo ${esc(tp.drink)}!</h2>
-      <p class="muted" style="margin:0">Ha già ricevuto tutti i drink gratuiti: paga ${euro(st.rules.price_cents)} con SumUp entro <b data-cd="${tp.expires_at}">${mmss(left(tp.expires_at))}</b> e il drink parte dal bar.</p>
+      <p class="muted" style="margin:0">Ha già ricevuto tutti i drink gratuiti: paga ${euro(st.rules.price_cents)} con SumUp entro <b data-cd="${tp.expires_at}">${mmss(left(tp.expires_at))}</b> e il drink parte dal bar. <span class="small">Acquisti un voucher monouso del Giardino della Ninfa, IVA 10% inclusa.</span></p>
       <div class="row"><button class="btn ghost grow" data-seenpay="${tp.id}">Dopo</button><button class="btn gold grow" data-pay="${tp.id}">Paga ora</button></div></div></div>`;
     return "";
   }
@@ -302,7 +302,7 @@ function sheetHtml() {
   }
   if (s.k === "slot") {
     return `<div class="sheet-bg"><div class="sheet stack" role="dialog"><div class="row"><h2 class="grow" style="font-size:25px">Slot extra</h2>${close}</div>
-      <p class="muted" style="margin:0">Ogni slot permette a qualcuno di offrirti un drink senza pagare. Quelli non usati li ritiri al bancone dopo le 00:30. Non sono rimborsabili.</p>
+      <p class="muted" style="margin:0">Ogni slot permette a qualcuno di offrirti un drink senza pagare. Quelli non usati li ritiri al bancone dopo le 00:30. Non sono rimborsabili. <span class="small">Acquisti un voucher monouso del Giardino della Ninfa, IVA 10% inclusa.</span></p>
       <div class="row" style="justify-content:center;gap:18px"><button class="btn ghost" data-slotn="${Math.max(1, s.n - 1)}" aria-label="Meno">−</button><span class="pct" style="color:var(--gold)">${s.n}</span><button class="btn ghost" data-slotn="${Math.min(20, s.n + 1)}" aria-label="Più">+</button></div>
       <button class="btn gold full" data-act="buyslot" ${G.busy ? "disabled" : ""}>${G.busy ? "Apro SumUp…" : "Paga " + euro(st.rules.price_cents * s.n) + " con SumUp"}</button></div></div>`;
   }
