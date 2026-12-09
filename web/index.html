@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1c0812">
-<title>Eros</title>
+<meta name="theme-color" content="#0a0a0a">
+<title>LOQUITA</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -127,7 +129,7 @@ function head() {
 
 function vAuth() {
   const s = G.authMode === "signup";
-  return `<div class="head"><div class="logo"><div class="logo-mark">Eros</div><small>${savedTable() ? "Sei al tavolo " + savedTable() : "Il giovedì dei tavoli"}</small></div></div>
+  return `<div class="head"><div class="logo"><div class="logo-mark">LOQUITA</div><small>${savedTable() ? "Sei al tavolo " + savedTable() : "Il giovedì dei tavoli"}</small></div></div>
   <form class="sec stack" id="authf">
     <div class="row"><button type="button" class="btn ${s ? "" : "ghost"} grow" data-auth="signup">Registrati</button><button type="button" class="btn ${s ? "ghost" : ""} grow" data-auth="login">Accedi</button></div>
     <div class="card stack">
@@ -142,7 +144,7 @@ function vProfile() {
   const pr = G.st?.profile || {}, drinks = G.st?.drinks || [];
   const chips = (key, sel) => TRAITS.map(t => `<button type="button" class="chip" data-chip="${key}" data-v="${esc(t)}" aria-pressed="${(sel || []).includes(t)}">${esc(t)}</button>`).join("");
   const opt = (arr, v) => arr.map(x => `<option${x === v ? " selected" : ""}>${esc(x)}</option>`).join("");
-  return `<div class="head"><div class="logo"><div class="logo-mark">${esc(G.st?.app_name || "Eros")}</div><small>${pr.complete ? "Modifica il tuo profilo" : "Crea il tuo profilo"}</small></div></div>
+  return `<div class="head"><div class="logo"><div class="logo-mark">${esc(G.st?.app_name || "LOQUITA")}</div><small>${pr.complete ? "Modifica il tuo profilo" : "Crea il tuo profilo"}</small></div></div>
   <form class="sec stack" id="proff">
     <div class="card stack"><h3>Chi sei</h3>
       <div class="row"><div class="grow"><label for="p-name">Nome</label><input id="p-name" maxlength="30" value="${esc(pr.name)}" required></div>
@@ -322,7 +324,7 @@ function render() {
   if (sc === "loading") html = `<div class="spinner"></div>`;
   else if (sc === "auth") html = vAuth();
   else if (sc === "profile") html = vProfile();
-  else if (sc === "newpw") html = `<div class="head"><div class="logo"><div class="logo-mark">Eros</div><small>Nuova password</small></div></div>
+  else if (sc === "newpw") html = `<div class="head"><div class="logo"><div class="logo-mark">LOQUITA</div><small>Nuova password</small></div></div>
     <form class="sec stack" id="pwf"><div class="card stack"><div><label for="n-pw">Nuova password (almeno 6 caratteri)</label><input id="n-pw" type="password" minlength="6" autocomplete="new-password" required></div><button class="btn full" type="submit">Salva password</button></div></form>`;
   else if (sc === "join") html = vJoin();
   else {

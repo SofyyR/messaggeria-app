@@ -1,28 +1,32 @@
 /* =====================================================================
-   STILE DI EROS · tutto il look dell'app sta in questo file.
+   STILE DI LOQUITA · tutto il look dell'app sta in questo file.
    Per cambiare colori, caratteri o logo basta modificare la sezione TEMA.
    ===================================================================== */
 
 /* ---------- TEMA ---------- */
 :root {
-  --bg: #1c0812;        /* sfondo */
-  --panel: #2b0f1d;     /* riquadri */
-  --panel2: #3a1527;    /* riquadri secondari */
-  --line: #58243a;      /* bordi */
-  --ink: #fbeff2;       /* testo */
-  --muted: #d9b3c1;     /* testo secondario */
-  --rose: #ff5d82;      /* colore principale (persone, match) */
-  --gold: #f2b84b;      /* drink e soldi */
+  --bg: #0a0a0a;        /* sfondo (nero del logo) */
+  --panel: #161616;     /* riquadri */
+  --panel2: #222222;    /* riquadri secondari */
+  --line: #3a1416;      /* bordi (rosso scurissimo) */
+  --ink: #ffffff;       /* testo (bianco del logo) */
+  --muted: #bdb3b3;     /* testo secondario */
+  --rose: #d4141c;      /* colore principale: rosso del logo (persone, match, pulsanti) */
+  --on-rose: #ffffff;   /* testo sopra il rosso */
+  --gold: #ffffff;      /* drink e soldi: bianco */
+  --on-gold: #0a0a0a;   /* testo sopra il bianco */
   --ok: #7fd8a6;        /* conferme */
-  --font-title: "DM Serif Display", Georgia, serif;
+  --field: #111111;     /* caselle di testo */
+  --bar: #050505;       /* barre in basso e in alto */
+  --font-title: "Anton", Impact, "Arial Narrow", sans-serif;
   --font-text: "Manrope", system-ui, sans-serif;
   --radius: 16px;
   color-scheme: dark;
 }
-/* Logo: per ora è il nome scritto con il carattere del titolo.
-   Con un logo vero: mettere logo.png nella cartella e decommentare le righe sotto. */
-.logo-mark { font-family: var(--font-title); color: var(--rose); line-height: 1; }
-/* .logo-mark { background: url(logo.png) left center / contain no-repeat; color: transparent; min-width: 120px; } */
+/* Logo: il cerchio è logo.png (in questa cartella), il nome è scritto accanto.
+   Per cambiare logo basta sostituire logo.png con un'altra immagine quadrata. */
+.logo-mark { font-family: var(--font-title); color: var(--ink); line-height: 1; text-transform: uppercase; letter-spacing: .02em; display: flex; align-items: center; gap: 10px; }
+.logo-mark::before { content: ""; flex: none; width: 1.25em; height: 1.25em; background: url(logo.png) center / contain no-repeat; }
 
 /* ---------- BASE ---------- */
 * { box-sizing: border-box; min-width: 0; }
@@ -52,9 +56,9 @@ a { color: var(--gold); }
 .center { text-align: center; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px; background: var(--panel2); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .pill.gold { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
-.pill.rose { background: color-mix(in srgb, var(--rose) 22%, transparent); color: #ffc2d0; }
-.btn { min-height: 44px; border-radius: 12px; border: 0; padding: 0 16px; font-weight: 800; background: var(--rose); color: #2a0612; }
-.btn.gold { background: var(--gold); color: #2a1702; }
+.pill.rose { background: color-mix(in srgb, var(--rose) 22%, transparent); color: #ffb3b6; }
+.btn { min-height: 44px; border-radius: 12px; border: 0; padding: 0 16px; font-weight: 800; background: var(--rose); color: var(--on-rose); }
+.btn.gold { background: var(--gold); color: var(--on-gold); }
 .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); }
 .btn.ok { background: var(--ok); color: #06240f; }
 .btn.small { min-height: 34px; padding: 0 10px; font-size: 14px; }
@@ -66,11 +70,11 @@ a { color: var(--gold); }
 .bar { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; margin-top: 6px; display: block; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--rose), var(--gold)); }
 label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-input, select, textarea { width: 100%; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #1a0710; padding: 8px 12px; font-size: 16px; }
+input, select, textarea { width: 100%; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); padding: 8px 12px; font-size: 16px; }
 textarea { min-height: 70px; resize: vertical; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--line); background: transparent; font-size: 14px; }
-.chip[aria-pressed=true] { background: var(--rose); border-color: var(--rose); color: #2a0612; font-weight: 700; }
+.chip[aria-pressed=true] { background: var(--rose); border-color: var(--rose); color: var(--on-rose); font-weight: 700; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink); font-weight: 400; }
 .check input { width: 22px; min-height: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--rose); }
 .counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -81,14 +85,14 @@ textarea { min-height: 70px; resize: vertical; }
 .kv b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .empty { color: var(--muted); text-align: center; padding: 24px 8px; font-size: 15px; }
 .hidden { display: none !important; }
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 15; background: #12050b; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 15; background: var(--bar); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
 .tabs > div { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tab { min-height: 60px; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--muted); display: grid; place-items: center; gap: 2px; padding: 6px 0; position: relative; }
 .tab svg { width: 22px; height: 22px; }
 .tab[aria-pressed=true] { color: var(--ink); }
 .tab[aria-pressed=true] svg { color: var(--rose); }
 .dot { position: absolute; top: 8px; right: calc(50% - 18px); width: 8px; height: 8px; border-radius: 50%; background: var(--rose); }
-.sheet-bg { position: fixed; inset: 0; z-index: 40; background: rgba(10, 2, 6, .72); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-bg { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .75); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 480px; max-height: 90%; overflow: auto; background: var(--panel); border-radius: 22px 22px 0 0; border-top: 1px solid var(--line); padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
 .drinks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .drink { min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); text-align: left; padding: 8px 12px; font-weight: 600; font-size: 15px; }
@@ -97,14 +101,14 @@ textarea { min-height: 70px; resize: vertical; }
 .toasts { position: fixed; bottom: 76px; left: 0; right: 0; z-index: 50; display: grid; justify-items: center; gap: 6px; pointer-events: none; padding: 0 12px; }
 .toast { max-width: 460px; width: 100%; background: var(--ink); color: var(--bg); border-radius: 14px; padding: 10px 14px; font-weight: 600; font-size: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
 .toast.err { background: #ffd6d6; color: #4a0b0b; }
-.banner { background: var(--rose); color: #2a0612; text-align: center; font-weight: 800; padding: 10px 16px; }
-.banner.closed { background: var(--gold); color: #2a1702; }
+.banner { background: var(--rose); color: var(--on-rose); text-align: center; font-weight: 800; padding: 10px 16px; }
+.banner.closed { background: var(--gold); color: var(--on-gold); }
 .qr { width: 150px; height: 150px; background: #fff; border-radius: 10px; padding: 8px; flex: none; }
 .qr svg { width: 100%; height: 100%; display: block; }
 .order { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .tbl { font-family: var(--font-title); font-size: 34px; line-height: 1; color: var(--gold); min-width: 56px; text-align: center; }
 .tbl small { display: block; font-family: var(--font-text); font-size: 12px; color: var(--muted); }
-.note-paper { background: #fbf3e4; color: #2a1702; border-radius: 12px; padding: 14px; transform: rotate(-1deg); }
+.note-paper { background: #fbf3e4; color: var(--on-gold); border-radius: 12px; padding: 14px; transform: rotate(-1deg); }
 .photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ph { aspect-ratio: 1; border-radius: 14px; overflow: hidden; position: relative; background: var(--panel2); }
 .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -114,7 +118,7 @@ textarea { min-height: 70px; resize: vertical; }
 
 /* ---------- MAXISCHERMO ---------- */
 .screen { min-height: 100vh; padding: clamp(16px, 3vw, 40px); display: grid; gap: clamp(16px, 2vw, 28px); grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-content: start; }
-.screen .logo-mark { font-size: clamp(56px, 9vw, 120px); }
+.screen .logo-mark { font-size: clamp(48px, 7vw, 104px); min-width: max-content; }
 .big { font-family: var(--font-title); font-size: clamp(48px, 8vw, 96px); line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; }
 .feed { display: grid; gap: 12px; }
 .feed div { font-size: clamp(20px, 2.4vw, 32px); font-weight: 600; padding: 14px 18px; border-radius: 16px; background: var(--panel); }

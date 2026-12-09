@@ -9,7 +9,7 @@ create extension if not exists pgcrypto;
 -- ---------- IMPOSTAZIONI -------------------------------------------------
 create table if not exists settings (
   id int primary key default 1 check (id = 1),
-  app_name text not null default 'Eros',
+  app_name text not null default 'LOQUITA',
   cooldown_min int not null default 10,     -- minuti tra un drink offerto e l'altro
   answer_min int not null default 5,        -- minuti per accettare/rifiutare
   pay_min int not null default 5,           -- minuti per pagare un drink da 5 € accettato

@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1c0812">
+<meta name="theme-color" content="#0a0a0a">
 <meta name="robots" content="noindex">
-<title>Eros staff</title>
+<title>LOQUITA staff</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <style>
-.stabs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #12050b; position: sticky; top: 0; z-index: 10; }
+.stabs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bar); position: sticky; top: 0; z-index: 10; }
 .stabs button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); background: transparent; font-weight: 600; font-size: 14px; }
 .stabs button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .adm { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); padding: 16px; }
@@ -100,7 +102,7 @@ function vSchermo() {
   return `<div class="screen">
     <div class="stack" style="gap:18px">
       <div class="row wrap" style="align-items:flex-end"><div class="logo-mark grow">${esc(st.app_name)}</div><span class="big" data-clock>${new Date(nowMs()).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" })}</span></div>
-      ${lastHalf ? `<div class="card" style="background:var(--rose);color:#2a0612;border:0"><b style="font-size:clamp(20px,2.4vw,30px)">Ultima mezz'ora per giocare!</b><div class="big" style="color:#2a0612" data-cd="${s.last_send_at}">${mmss(left(s.last_send_at))}</div></div>` : ""}
+      ${lastHalf ? `<div class="card" style="background:var(--rose);color:var(--on-rose);border:0"><b style="font-size:clamp(20px,2.4vw,30px)">Ultima mezz'ora per giocare!</b><div class="big" style="color:var(--on-rose)" data-cd="${s.last_send_at}">${mmss(left(s.last_send_at))}</div></div>` : ""}
       ${ph === "chiuso" || ph === "fine" ? `<div class="card"><h2 style="font-size:clamp(32px,4vw,56px)">Gioco terminato</h2><p class="muted" style="font-size:20px">Ora si balla. Ci vediamo giovedì prossimo!</p></div>` : ""}
       ${ph === "prima" ? `<div class="card"><h2 style="font-size:clamp(32px,4vw,56px)">Il gioco inizia alle ${hhmm(s.starts_at)}</h2><p class="muted" style="font-size:20px">Inquadra il QR sul tuo tavolo e crea il tuo profilo.</p></div>` : ""}
       <div class="feed">${(st.feed || []).map(f => `<div>${feedHtml(f)}</div>`).join("")}</div>
