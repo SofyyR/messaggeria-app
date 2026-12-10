@@ -107,6 +107,19 @@ async function handleReturn() {
 }
 
 /* ---------------- viste ---------------- */
+/* prossima serata: giovedì alle 22:00 (ora di Roma) */
+function nextEvening() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Rome", weekday: "short", hour: "numeric", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric" })
+    .formatToParts(new Date(nowMs())).map(x => [x.type, x.value]));
+  const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday), h = +parts.hour;
+  if (wd === 4 && h < 22) return "stasera alle 22:00";
+  let add = (4 - wd + 7) % 7; if (add === 0) add = 7;
+  const d = new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day + add, 12));
+  return (add === 1 ? "domani, " : "") + "giovedì " + d.toLocaleDateString("it-IT", { day: "numeric", month: "long", timeZone: "UTC" }) + " alle 22:00";
+}
+function nextEveningHtml() {
+  return `<div class="card stack" style="text-align:center;border-color:var(--rose)"><div class="small muted">La prossima serata</div><h2 style="margin:0">Ci vediamo ${nextEvening()}!</h2></div>`;
+}
 function phaseInfo() {
   const s = G.st?.serata; if (!s) return { ph: "nessuna" };
   const last = new Date(s.last_send_at).getTime();
@@ -118,7 +131,7 @@ function bannerHtml() {
   if (ph === "prima") return `<div class="banner closed">Il gioco inizia alle ${hhmm(s.starts_at)}</div>`;
   if (lastHalf) return `<div class="banner">Ultima mezz'ora per inviare e ricevere drink: <span data-cd="${s.last_send_at}">${mmss(left(s.last_send_at))}</span></div>`;
   if (ph === "chiuso") return `<div class="banner closed">Gioco terminato: ora DJ set. Qui trovi i tuoi buoni.</div>`;
-  if (ph === "fine") return `<div class="banner closed">Il locale è chiuso. A giovedì prossimo!</div>`;
+  if (ph === "fine") return `<div class="banner closed">Il locale è chiuso. Ci vediamo ${nextEvening()}!</div>`;
   return "";
 }
 function head() {
@@ -164,8 +177,9 @@ function vProfile() {
 function vJoin() {
   const st = G.st, ph = phaseInfo().ph;
   if (ph === "nessuna" || ph === "chiuso" || ph === "fine")
-    return `${head()}<div class="sec stack"><div class="card stack"><h2>${ph === "nessuna" ? "Nessuna serata in corso" : "Il gioco è chiuso"}</h2>
-      <p class="muted" style="margin:0">${ph === "nessuna" ? "Il gioco apre il giovedì sera. Ci vediamo al tavolo!" : "Dopo le 00:30 non si entra più nel gioco. Alla cassa ricevi un ticket per il tuo drink."}</p></div>
+    return `${head()}<div class="sec stack">${ph === "chiuso" ? `<div class="card stack"><h2>Il gioco è chiuso</h2>
+      <p class="muted" style="margin:0">Dopo le 00:30 non si entra più nel gioco. Alla cassa ricevi un ticket per il tuo drink.</p></div>` : `<div class="card stack"><h2>Il locale è chiuso</h2>
+      <p class="muted" style="margin:0">Il gioco apre ogni giovedì: inquadra il QR del tuo tavolo, entra e inizia a offrire drink.</p></div>${nextEveningHtml()}`}
       <button class="btn ghost full" data-act="logout">Esci</button></div>`;
   return `${head()}<form class="sec stack" id="joinf"><div class="card stack"><h2>Entra nel gioco</h2>
     <p class="muted" style="margin:0">Controlla il numero del tuo tavolo: è quello del QR che hai inquadrato.</p>
